@@ -1,0 +1,12 @@
+implicit==0.7.3
+lightgbm==4.7.0
+mlflow==3.14.0
+mlflow_skinny==3.14.0
+mlflow_tracing==3.14.0
+mlxtend==0.25.0
+numpy==2.5.2
+optuna==4.9.0
+pandas==3.0.5
+psycopg2==2.9.11
+scipy==1.18.1
+SQLAlchemy==2.0.52

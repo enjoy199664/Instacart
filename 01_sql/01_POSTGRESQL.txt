@@ -1,0 +1,92 @@
+01_POSTGRESQL
+
+================================================================================================================================================
+# products와 departments 테이블을 합쳐서 상품 이름과 부서명이 같은 행에 위치하도록 만들기 
+
+1. 상품명 테이블 행 수 확인 (행 수 49688개)
+select 
+*
+from products
+
+2. 상품명과 부서명을 합친 테이블 형성 -> 결측치 확인 결과 결측치는 없었으며, 조인 이후에도 행 수가 일정하므로 중복행도 없어보임 
+with prod_depart as (select
+p.product_id, p.product_name, p.department_id,
+d.department
+from products p
+left join departments d on p.department_id = d.department_id)
+
+select 
+count(case when product_id is null then 1 end),
+count(case when product_name is null then 1 end),
+count(case when department_id is null then 1 end),
+count(case when department is null then 1 end)
+from prod_depart
+
+================================================================================================================================================
+# 아이템 추천 모델의 학습 데이터와 평가 데이터를 만들기. 여기서 평가 데이터는 각 유저들의 마지막 주문이력이 되며, 학습 데이터는 과거 주문 이력 
+
+1. 주문 테이블이 총 train, prior, test 테이블로 나눠져 있으며, 주로 특정 유저의 맨 마지막 주문이 train 또는 test로 라벨링 되어있음
+select
+eval_set
+from orders
+group by eval_set
+
+2. 주문 테이블에서 eval_set = 'test'로 라벨링 된 데이터는 구매 상품들 이름과 ID가 적혀 있지 않음 (추천시스템 학습에 부적합) 
+select 
+*
+from orders o
+left join order_products__prior opp on o.order_id = opp.order_id
+left join order_products__train opt on o.order_id = opt.order_id 
+
+3. 학습 데이터 형성 (32,434,489행)
+drop table if exists train_df;
+
+create table train_df as 
+with prod_depart as (select
+p.product_id, p.product_name, p.department_id,
+d.department
+from products p
+left join departments d on p.department_id = d.department_id),
+
+orders_prior as (select
+*
+from orders
+where eval_set = 'prior')
+
+select
+op.order_id, op.user_id, op.order_number, op.order_dow, 
+op.order_hour_of_day, op.days_since_prior_order,
+opp.product_id, opp.add_to_cart_order, opp.reordered,
+pd.product_name, pd.department_id, pd.department
+from orders_prior op
+left join order_products__prior opp on op.order_id = opp.order_id 
+left join prod_depart pd on opp.product_id = pd.product_id
+order by user_id, order_number, add_to_cart_order
+
+4. 평가 데이터 형성 (1,384,617행)
+drop table if exists val_df;
+
+create table val_df as 
+with prod_depart as (select
+p.product_id, p.product_name, p.department_id,
+d.department
+from products p
+left join departments d on p.department_id = d.department_id),
+
+orders_train as (select
+*
+from orders
+where eval_set = 'train')
+
+select
+ot.order_id, ot.user_id, ot.order_number, ot.order_dow, 
+ot.order_hour_of_day, ot.days_since_prior_order,
+opt.product_id, opt.add_to_cart_order, opt.reordered,
+pd.product_name, pd.department_id, pd.department
+from orders_train ot
+left join order_products__train opt on ot.order_id = opt.order_id 
+left join prod_depart pd on opt.product_id = pd.product_id
+order by user_id, order_number, add_to_cart_order
+
+
+
